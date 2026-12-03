@@ -326,7 +326,8 @@ Consequences worth knowing before changing any of this:
   returns the two size fields unchecked — which would ship as `width="0"` and hide the image without
   failing anything, while `image-meta` throws. `@carboneio/image-size`, a security fork that also
   throws, was passed over for its tiny user base, and `sharp` because it is async-only, which the
-  synchronous renderer cannot use, and ships native binaries to read a header.
+  synchronous renderer cannot use. It is installed now, for the link previews below, and that
+  reason still holds.
 - **An image can come as a light/dark pair, and only the one for the visitor's color scheme
   shows.** The entry marks the two with the fragments `![…](fakten/….avif#light-mode-only)`
   and `#dark-mode-only`, each with its own alt text, since the two palettes need describing
@@ -346,6 +347,42 @@ Consequences worth knowing before changing any of this:
   `<picture>` with a `media` source was the first choice and was given up for the zoom link, whose
   `href` cannot follow the scheme without a script. The search indexes both alt texts and both
   credits, so a word from either palette finds the day.
+- **A shared link previews the fact's first image, as a JPEG the build writes.** WhatsApp,
+  Facebook, LinkedIn, iMessage and Slack show no AVIF in a link preview, so
+  [fakten/vorschau/[date].jpg](src/routes/fakten/vorschau/[date].jpg/+server.ts) is a prerendered
+  route that turns the picture `previewImage` picks into `build/fakten/vorschau/YYYY-MM-DD.jpg`
+  with `sharp`. Nothing is added per entry and nothing goes into LFS. The page's head names it in
+  `og:image` with its alt text and size, and `twitter:card` asks for the large card. The route has
+  no `entries`: the prerender crawler follows `og:image`, stripping `paths.origin`, so every preview
+  a page names is written and no other. Decisions,
+  each the user's:
+  - **The first image, and of a light/dark pair the dark one,** whatever its license: a § 51
+    quotation or a declaration's picture previews too, without its source line.
+  - **Fitted inside 1200 px square, at JPEG quality 75.** No preview shows more, and the tall
+    images came out past the 300 KB that WhatsApp is said to drop a preview image above. In
+    December 2026 the largest was 274 KiB. `previewImage` computes the size and the route resizes
+    to exactly that, so `og:image:width` and `height` cannot drift from the file.
+  - **Transparency goes onto the dark theme's `--bgColor-default`,** for every image, whatever
+    theme it was made for. The route reads the color out of the first dark block in
+    [layout.css](src/routes/layout.css) rather than repeating it, so a new copy of Primer's colors
+    moves the previews too, and a block it cannot find fails `pnpm build`. Checked by eye on every
+    transparent preview in December 2026, and by mutation: a red ground there turned the previews'
+    corners red.
+  - **An animated AVIF previews its first frame.** libvips refuses the major brand `avis`, but
+    avifenc stores the first frame as a still item as well and lists `avif` among the compatible
+    brands, so the route rewrites those four bytes in memory and `sharp` reads the still. Checked
+    against `avifdec --index 0` in December 2026.
+
+  `og:image` and `og:url` must be absolute, which is what `paths.origin` in
+  [vite.config.ts](vite.config.ts) is for: it is `url.origin` while prerendering. Hydration puts the
+  browser's own origin there, which is the same on Pages and `localhost` under `pnpm preview`, so
+  `link preview` in [page.e2e.ts](src/routes/page.e2e.ts) reads the head without JavaScript, as a
+  scraper does. It reads format and size from the file's own bytes with `image-meta`, rather than the `content-type`, which the server
+  derives from the `.jpg`. Verified to fail without the resize and with AVIF encoded instead. `/`
+  previews only the site's name and a description, because the build cannot know which day the
+  link will be opened on. The previews are fetched by the apps that draw them and never by a
+  visitor, so the Datenschutz page has nothing to add.
+
 - **A CC-licensed image carries its credit in the entry**, on the line after it, as
   `_Foto: [Name](https://commons.wikimedia.org/wiki/File:…), [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)_`.
   The name links to the file page because every CC version in the archive — 2.0, 3.0 and 4.0 —
@@ -533,12 +570,15 @@ directly to `sveltekit({ ... })` in [vite.config.ts](vite.config.ts); when that 
 SvelteKit ignores `svelte.config.js` entirely (it only logs a warning). `KitConfig` keys go at the
 **top level** of that object — `adapter`, `paths`, `prerender`, … — alongside `compilerOptions`.
 
-Besides `paths` (see below), three things are configured there today:
+Besides `paths` (see below), four things are configured there today:
 
 - `adapter: adapter()` — `@sveltejs/adapter-static`.
 - `compilerOptions.runes: true` for everything outside `node_modules`. **Runes are mandatory**:
   `$props`, `$state`, `$derived`, `$effect`. `export let` and legacy reactive `$:` will not compile.
 - `version.pollInterval: 0` — see the runtime fetches under the content pipeline.
+- `prerender.concurrency: 4` — the default, 1, encodes the link previews one at a time. Measured in
+  December 2026 on a 12-core Mac: a full `pnpm build` took 18 s at 1 and 7 s at 4, writing the
+  same files. 4 is the vCPU count of GitHub's standard Linux runner.
 
 **`$lib` is gone since SvelteKit 3; the alias is `#lib`,** a Node subpath import declared in the
 `imports` field of [package.json](package.json). Imports name the file with its extension —

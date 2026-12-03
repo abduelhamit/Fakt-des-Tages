@@ -2,8 +2,15 @@
 	import { onMount, tick } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { navigating } from '$app/state';
-	import { fromIsoDate, isIsoDate, monthGrid, toIsoDate, type FactHtml } from '#lib/facts.ts';
+	import { navigating, page } from '$app/state';
+	import {
+		fromIsoDate,
+		isIsoDate,
+		monthGrid,
+		toIsoDate,
+		type FactHtml,
+		type PreviewImage
+	} from '#lib/facts.ts';
 	import IconButton from '#lib/IconButton.svelte';
 	import { clock, startClock } from '#lib/today.svelte.ts';
 
@@ -18,7 +25,7 @@
 		notFound = false
 	}: {
 		dates: readonly string[];
-		fact?: { date: string; html: FactHtml; description: string };
+		fact?: { date: string; html: FactHtml; description: string; image?: PreviewImage };
 		notFound?: boolean;
 	} = $props();
 
@@ -148,6 +155,15 @@
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={fact.description} />
 		<meta property="og:type" content="article" />
+		<meta property="og:url" content={page.url.href} />
+		{#if fact.image}
+			<meta property="og:image" content={fact.image.src} />
+			<meta property="og:image:type" content="image/jpeg" />
+			<meta property="og:image:width" content={String(fact.image.width)} />
+			<meta property="og:image:height" content={String(fact.image.height)} />
+			<meta property="og:image:alt" content={fact.image.alt} />
+			<meta name="twitter:card" content="summary_large_image" />
+		{/if}
 	{:else}
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- a constant, see `hideUntilHydrated` -->
 		{@html hideUntilHydrated}

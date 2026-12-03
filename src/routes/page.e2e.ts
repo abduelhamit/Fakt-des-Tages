@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { imageMeta } from 'image-meta';
 
 // Shared by every pinned suite below, so they cannot drift apart: a Saturday the fixture gives a
 // fact, sitting between its July and September entries, in a month that starts on a Saturday.
@@ -494,6 +495,35 @@ test.describe('without JavaScript', () => {
 		await prerendered.getByRole('link', { name: 'Nächster Fakt' }).click();
 		await expect(prerendered.getByText('26. August 2026', { exact: true })).toBeVisible();
 		await noJs.close();
+	});
+});
+
+// Link previews read the prerendered head, without JavaScript — hydration would put the preview
+// server's origin into `og:url` — and most of the apps that draw them show no AVIF.
+test.describe('link preview', () => {
+	test.use({ javaScriptEnabled: false });
+
+	test('shows the fact’s first image, as a JPEG of the size it names', async ({
+		page,
+		request
+	}) => {
+		await page.goto('/Fakt-des-Tages/2026-08-31');
+		const meta = (property: string) =>
+			page.locator(`meta[property="${property}"]`).getAttribute('content');
+		expect(await meta('og:url')).toBe('https://abduelhamit.github.io/Fakt-des-Tages/2026-08-31');
+		expect(await meta('og:image:alt')).toMatch(/^Ein Wasserspeier/);
+		const image = new URL((await meta('og:image')) ?? '');
+		expect(image.origin).toBe('https://abduelhamit.github.io');
+		// The bytes, not the header, which the server derives from the `.jpg` in the address.
+		const { type, width, height } = imageMeta(await (await request.get(image.pathname)).body());
+		expect(type).toBe('jpg');
+		expect([String(width), String(height)]).toEqual([
+			await meta('og:image:width'),
+			await meta('og:image:height')
+		]);
+
+		await page.goto('/Fakt-des-Tages/2026-08-23');
+		await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
 	});
 });
 

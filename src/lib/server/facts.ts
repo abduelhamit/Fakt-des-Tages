@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { imageMeta } from 'image-meta';
-import { Marked, Renderer, type Token } from 'marked';
+import { Marked, Renderer, type Token, type Tokens } from 'marked';
 import YAML from 'yaml';
 import source from '#lib/facts.yaml?raw';
 import probe from '#lib/facts.probe.yaml?raw';
-import { isIsoDate, type FactHtml } from '#lib/facts.ts';
+import { isIsoDate, type FactHtml, type PreviewImage } from '#lib/facts.ts';
 
 // Everything here runs at build time only. It lives under `src/lib/server/` so that SvelteKit *fails
 // the build* if it is ever imported from client code — which is what keeps `yaml` and `marked` out
@@ -63,6 +63,18 @@ export function facts(): Map<string, string> {
 
 const THEME = /#(light|dark)-mode-only$/;
 
+/** An image's own size, read from its file under `static/`. Fails the build, naming the path. */
+function measure(href: string): { width: number; height: number } {
+	try {
+		const { width, height } = imageMeta(readFileSync(`static/${href}`));
+		if (!width || !height) throw new Error('keine Größe angegeben');
+		return { width, height };
+	} catch (cause) {
+		const detail = cause instanceof Error ? cause.message : String(cause);
+		throw new Error(`Das Bild „${href}“ lässt sich nicht vermessen: ${detail}`, { cause });
+	}
+}
+
 /**
  * Every image links to its own file, which is the whole zoom feature: the browser's image viewer
  * already toggles between fit-to-window and 100 % on click, pinches on a phone and zooms with the
@@ -100,15 +112,7 @@ const markdown = new Marked({
 			const img = Renderer.prototype.image.call(this, { ...token, href });
 			const src = /^<img src="([^"]*)"/.exec(img)?.[1];
 			if (!src) return img;
-			let size;
-			try {
-				size = imageMeta(readFileSync(`static/${href}`));
-			} catch (cause) {
-				const detail = cause instanceof Error ? cause.message : String(cause);
-				throw new Error(`Das Bild „${href}“ lässt sich nicht vermessen: ${detail}`, {
-					cause
-				});
-			}
+			const size = measure(href);
 			const lazy = theme ? ' loading="lazy"' : '';
 			const only = theme ? ` data-theme-only="${theme[1]}"` : '';
 			const sized = img.replace(/>$/, `${lazy} width="${size.width}" height="${size.height}">`);
@@ -138,6 +142,32 @@ export function renderFact(text: string): FactHtml {
 		);
 	}
 	return markdown.parse(text, { async: false }) as FactHtml;
+}
+
+/**
+ * The picture a shared link previews: the fact's first image, or of a light/dark pair the dark one.
+ * `href` is the AVIF under `static/`, which the preview route turns into a JPEG of exactly `width`
+ * by `height`: its own size, fitted inside 1200 px square. No preview shows more, and the tall
+ * images would otherwise come out past the 300 KB WhatsApp is said to drop a preview image above.
+ */
+export function previewImage(
+	text: string
+): (Omit<PreviewImage, 'src'> & { href: string }) | undefined {
+	const images: Tokens.Image[] = [];
+	markdown.walkTokens(markdown.lexer(text), (t) => {
+		if (t.type === 'image') images.push(t as Tokens.Image);
+	});
+	const image = images.find((i) => !i.href.endsWith('#light-mode-only'));
+	if (!image) return undefined;
+	const href = image.href.replace(THEME, '');
+	const { width, height } = measure(href);
+	const scale = Math.min(1, 1200 / width, 1200 / height);
+	return {
+		href,
+		alt: image.text,
+		width: Math.round(width * scale),
+		height: Math.round(height * scale)
+	};
 }
 
 /** Tokens that end a run of text, so what comes after them must not weld onto it. */

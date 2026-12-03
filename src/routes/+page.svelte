@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import FactPage from '#lib/FactPage.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const description = 'Ein Fakt zum Jahrestag und das ganze Archiv im Kalender.';
 
 	// Today is the visitor's, so only the browser knows it. This runs in the head, before the page
 	// paints: a day with a fact is a page of its own, so go there; a day without one has none, so
@@ -22,6 +25,15 @@
 	);
 </script>
 
-<!-- eslint-disable-next-line svelte/no-at-html-tags -- built from the facts file, see above -->
-<svelte:head>{@html script}</svelte:head>
+<!-- What a shared link to `/` previews. It says nothing about a day: the build cannot know which
+     one the link will be opened on. -->
+<svelte:head>
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- built from the facts file, see above -->
+	{@html script}
+	<meta name="description" content={description} />
+	<meta property="og:title" content="Fakt des Tages" />
+	<meta property="og:description" content={description} />
+	<meta property="og:type" content="website" />
+	<meta property="og:url" content={page.url.href} />
+</svelte:head>
 <FactPage dates={data.dates} />

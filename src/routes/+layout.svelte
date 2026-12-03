@@ -25,6 +25,8 @@
 <svelte:head>
 	<link rel="icon" href={favicon} />
 	<link rel="preload" href={monaSans} as="font" type="font/woff2" crossorigin="anonymous" />
+	<meta property="og:site_name" content="Fakt des Tages" />
+	<meta property="og:locale" content="de_DE" />
 </svelte:head>
 <Header />
 {@render children()}

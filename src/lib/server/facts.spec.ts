@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { factText, facts, parseFacts, renderFact } from './facts';
+import { factText, facts, parseFacts, previewImage, renderFact } from './facts';
 
 describe('parseFacts', () => {
 	it('reads single-line and block-scalar entries', () => {
@@ -113,6 +113,42 @@ describe('renderFact', () => {
 		expect(() => renderFact('![Fehlt](fakten/1999-01-01-1.jpg)')).toThrow(
 			/fakten\/1999-01-01-1\.jpg/
 		);
+	});
+});
+
+describe('previewImage', () => {
+	it('takes the first image, fitted inside 1200 px square', () => {
+		expect(
+			previewImage(
+				'Ein Fakt.\n\n[![Erstes](fakten/2026-03-06-1.avif)](https://example.com) ![Zweites](fakten/2026-02-05-1.avif)'
+			)
+		).toEqual({
+			href: 'fakten/2026-03-06-1.avif',
+			alt: 'Erstes',
+			width: 1200,
+			height: 559
+		});
+		expect(previewImage('![Hoch](fakten/2026-02-05-1.avif)')).toMatchObject({
+			width: 531,
+			height: 1200
+		});
+	});
+
+	it('takes the dark image of a pair, whichever comes first', () => {
+		expect(
+			previewImage(
+				'![Hell](fakten/2026-02-05-1.avif#light-mode-only)\n![Dunkel](fakten/2026-02-06-1.avif#dark-mode-only)'
+			)
+		).toEqual({
+			href: 'fakten/2026-02-06-1.avif',
+			alt: 'Dunkel',
+			width: 250,
+			height: 370
+		});
+	});
+
+	it('has none for a fact without an image', () => {
+		expect(previewImage('Nur Text, [mit Link](https://example.com).')).toBeUndefined();
 	});
 });
 

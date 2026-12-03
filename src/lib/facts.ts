@@ -10,6 +10,9 @@
  */
 export type FactHtml = string & { readonly __factHtml: true };
 
+/** What a fact page's `og:image` tags say: the preview JPEG's absolute URL, alt text and size. */
+export type PreviewImage = { src: string; alt: string; width: number; height: number };
+
 /**
  * A `Date` as `YYYY-MM-DD` in the *visitor's* timezone.
  *

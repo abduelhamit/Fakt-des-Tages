@@ -52,11 +52,15 @@ export default defineConfig({
 			// Runtime fetches must be resolved through `asset()` or `resolve()` from '$app/paths'.
 			// Absolute asset paths, because 404.html is served at whatever depth was asked for, and
 			// a relative `./_app/…` from `/Fakt-des-Tages/a/b` points nowhere.
-			paths: { base, relative: false },
+			// `origin` is what `url` carries while prerendering, so `og:url` and `og:image` are absolute.
+			paths: { base, relative: false, origin: 'https://abduelhamit.github.io' },
 			// No hourly `version.json` request from a tab left open. The layout reads `updated` only to
 			// turn the next step into a full page load, and a tab in use sees the check on focus and on
 			// becoming visible, which cannot be switched off. The Datenschutz page names that request.
-			version: { pollInterval: 0 }
+			version: { pollInterval: 0 },
+			// The default, 1, encodes the link previews' JPEGs one at a time. 4 is the vCPU count of
+			// GitHub's standard Linux runner, which the deploy builds on.
+			prerender: { concurrency: 4 }
 		})
 	],
 	test: {
