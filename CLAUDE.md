@@ -313,21 +313,22 @@ Consequences worth knowing before changing any of this:
   `factText` takes an emphasis after such a link for a credit too. A light/dark image cannot be
   linked like that, because its zoom link is what layout.css hides, so it fails `pnpm build`.
 - **`renderFact` also writes each image's own `width` and `height`,** read from the file under
-  `static/` with `image-meta`, so the browser reserves the box before the bytes arrive and the text
+  `static/` with `sharp`, so the browser reserves the box before the bytes arrive and the text
   below does not jump when a day is picked. Preflight's `height: auto` keeps the displayed size what
   it was: measured on every image in the archive at 375 and 1024 px, every position and height
   identical to the hundredth of a pixel, and with image requests blocked every box still held its
   full height. An image it cannot measure — a mistyped path, an LFS pointer, a remote URL, a format
   the library does not know, a header declaring an impossible size — fails `pnpm build`, naming the
   path. Remote images are therefore not possible without changing this, which is fine: every image
-  is downloaded into `static/fakten/`. **Do not swap it for the more popular `image-size`.** Both
-  read every image in the archive identically, but `image-size` returns `0 x 0` for a header
-  declaring an empty surface — tested against 2.0.4 with a GIF and a PNG header, and its GIF parser
-  returns the two size fields unchecked — which would ship as `width="0"` and hide the image without
-  failing anything, while `image-meta` throws. `@carboneio/image-size`, a security fork that also
-  throws, was passed over for its tiny user base, and `sharp` because it is async-only, which the
-  synchronous renderer cannot use. It is installed now, for the link previews below, and that
-  reason still holds.
+  is downloaded into `static/fakten/`. `sharp` measures asynchronously and marked's renderer cannot
+  wait, so `renderFact` and `previewImage` are async: marked's `walkTokens` measures every image of
+  the entry before anything renders. It replaced `image-meta` in December 2026 so that one library
+  reads every image, after reading every image in the archive at the same size — the animated ones
+  through the same brand rewrite as their previews (see below). **Do not swap it for the more
+  popular `image-size`.** It returns `0 x 0` for a header declaring an empty surface — tested
+  against 2.0.4 with a GIF and a PNG header, and its GIF parser returns the two size fields
+  unchecked — which would ship as `width="0"` and hide the image without failing anything, while
+  `sharp` throws on both headers and on an LFS pointer.
 - **An image can come as a light/dark pair, and only the one for the visitor's color scheme
   shows.** The entry marks the two with the fragments `![…](fakten/….avif#light-mode-only)`
   and `#dark-mode-only`, each with its own alt text, since the two palettes need describing
@@ -370,14 +371,14 @@ Consequences worth knowing before changing any of this:
     corners red.
   - **An animated AVIF previews its first frame.** libvips refuses the major brand `avis`, but
     avifenc stores the first frame as a still item as well and lists `avif` among the compatible
-    brands, so the route rewrites those four bytes in memory and `sharp` reads the still. Checked
-    against `avifdec --index 0` in December 2026.
+    brands, so `readImage` rewrites those four bytes in memory and `sharp` reads the still —
+    for measuring too, not only for the preview. Checked against `avifdec --index 0` in December 2026.
 
   `og:image` and `og:url` must be absolute, which is what `paths.origin` in
   [vite.config.ts](vite.config.ts) is for: it is `url.origin` while prerendering. Hydration puts the
   browser's own origin there, which is the same on Pages and `localhost` under `pnpm preview`, so
   `link preview` in [page.e2e.ts](src/routes/page.e2e.ts) reads the head without JavaScript, as a
-  scraper does. It reads format and size from the file's own bytes with `image-meta`, rather than the `content-type`, which the server
+  scraper does. It reads format and size from the file's own bytes with `sharp`, rather than the `content-type`, which the server
   derives from the `.jpg`. Verified to fail without the resize and with AVIF encoded instead. `/`
   previews only the site's name and a description, because the build cannot know which day the
   link will be opened on. The previews are fetched by the apps that draw them and never by a
@@ -478,7 +479,7 @@ Consequences worth knowing before changing any of this:
   once, loops forever (libavif writes an infinite repeat count) and needs no code. Verified looping
   in Chromium, Firefox and WebKit. `<video autoplay loop muted playsinline>` was measured too, as
   H.264 and as AV1, and was larger than animated AVIF on four of the five GIFs. It would also have
-  cost `renderFact` a second element type, `image-meta` cannot measure a video, the search takes
+  cost `renderFact` a second element type, `sharp` cannot measure a video, the search takes
   an image's alt text from its Markdown, and iOS refuses to autoplay video in Low Power Mode.
 
   Accepted limitation: AVIF needs Chrome 85, Firefox 93, Edge 121 or Safari 16.4 (iOS 16), and an

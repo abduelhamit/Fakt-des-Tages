@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { imageMeta } from 'image-meta';
+import sharp from 'sharp';
 
 // Shared by every pinned suite below, so they cannot drift apart: a Saturday the fixture gives a
 // fact, sitting between its July and September entries, in a month that starts on a Saturday.
@@ -515,8 +515,10 @@ test.describe('link preview', () => {
 		const image = new URL((await meta('og:image')) ?? '');
 		expect(image.origin).toBe('https://abduelhamit.github.io');
 		// The bytes, not the header, which the server derives from the `.jpg` in the address.
-		const { type, width, height } = imageMeta(await (await request.get(image.pathname)).body());
-		expect(type).toBe('jpg');
+		const { format, width, height } = await sharp(
+			await (await request.get(image.pathname)).body()
+		).metadata();
+		expect(format).toBe('jpeg');
 		expect([String(width), String(height)]).toEqual([
 			await meta('og:image:width'),
 			await meta('og:image:height')

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { imageMeta } from 'image-meta';
 import { Marked, Renderer, type Token, type Tokens } from 'marked';
+import sharp from 'sharp';
 import YAML from 'yaml';
 import source from '#lib/facts.yaml?raw';
 import probe from '#lib/facts.probe.yaml?raw';
@@ -63,11 +63,21 @@ export function facts(): Map<string, string> {
 
 const THEME = /#(light|dark)-mode-only$/;
 
+/**
+ * An image's file under `static/`, ready for `sharp`. libvips refuses the major brand `avis`,
+ * though avifenc stores an animation's first frame as a still item too and lists `avif` among the
+ * compatible brands. Read that way, it decodes.
+ */
+export function readImage(href: string): Buffer {
+	const file = readFileSync(`static/${href}`);
+	if (file.toString('latin1', 8, 12) === 'avis') file.write('avif', 8, 'latin1');
+	return file;
+}
+
 /** An image's own size, read from its file under `static/`. Fails the build, naming the path. */
-function measure(href: string): { width: number; height: number } {
+async function measure(href: string): Promise<{ width: number; height: number }> {
 	try {
-		const { width, height } = imageMeta(readFileSync(`static/${href}`));
-		if (!width || !height) throw new Error('keine Größe angegeben');
+		const { width, height } = await sharp(readImage(href)).metadata();
 		return { width, height };
 	} catch (cause) {
 		const detail = cause instanceof Error ? cause.message : String(cause);
@@ -98,12 +108,18 @@ function measure(href: string): { width: number; height: number } {
  *
  * An image that sits inside a link of the entry's own, such as a video's thumbnail, opens that
  * link instead and gets no zoom link, since one `<a>` inside another is invalid HTML.
+ *
+ * `sharp` measures asynchronously and a renderer cannot wait, so `walkTokens`, which marked
+ * awaits before rendering on an `async` instance, measures every image first.
  */
 const linked = new WeakSet<Token>();
+const sizes = new WeakMap<Token, { width: number; height: number }>();
 const markdown = new Marked({
-	walkTokens(t) {
+	async: true,
+	async walkTokens(t) {
 		if (t.type === 'link')
 			for (const inner of t.tokens ?? []) if (inner.type === 'image') linked.add(inner);
+		if (t.type === 'image') sizes.set(t, await measure(t.href.replace(THEME, '')));
 	},
 	renderer: {
 		image(token) {
@@ -112,7 +128,7 @@ const markdown = new Marked({
 			const img = Renderer.prototype.image.call(this, { ...token, href });
 			const src = /^<img src="([^"]*)"/.exec(img)?.[1];
 			if (!src) return img;
-			const size = measure(href);
+			const size = sizes.get(token)!;
 			const lazy = theme ? ' loading="lazy"' : '';
 			const only = theme ? ` data-theme-only="${theme[1]}"` : '';
 			const sized = img.replace(/>$/, `${lazy} width="${size.width}" height="${size.height}">`);
@@ -126,11 +142,10 @@ const markdown = new Marked({
 });
 
 /**
- * CommonMark → HTML. `async: false` picks marked's synchronous overload, which returns `string`.
- * An unpaired theme image would leave the other color scheme with no picture at all, so it fails
- * the build; `walkTokens` reaches images inside links and list items too.
+ * CommonMark → HTML. An unpaired theme image would leave the other color scheme with no picture at
+ * all, so it fails the build; `walkTokens` reaches images inside links and list items too.
  */
-export function renderFact(text: string): FactHtml {
+export async function renderFact(text: string): Promise<FactHtml> {
 	const themed: string[] = [];
 	markdown.walkTokens(markdown.lexer(text), (t) => {
 		if (t.type === 'image' && THEME.test(t.href)) themed.push(t.href);
@@ -141,7 +156,7 @@ export function renderFact(text: string): FactHtml {
 			`Bilder für das helle und das dunkle Farbschema kommen nur paarweise vor: ${paths}`
 		);
 	}
-	return markdown.parse(text, { async: false }) as FactHtml;
+	return (await markdown.parse(text)) as FactHtml;
 }
 
 /**
@@ -150,9 +165,9 @@ export function renderFact(text: string): FactHtml {
  * by `height`: its own size, fitted inside 1200 px square. No preview shows more, and the tall
  * images would otherwise come out past the 300 KB WhatsApp is said to drop a preview image above.
  */
-export function previewImage(
+export async function previewImage(
 	text: string
-): (Omit<PreviewImage, 'src'> & { href: string }) | undefined {
+): Promise<(Omit<PreviewImage, 'src'> & { href: string }) | undefined> {
 	const images: Tokens.Image[] = [];
 	markdown.walkTokens(markdown.lexer(text), (t) => {
 		if (t.type === 'image') images.push(t as Tokens.Image);
@@ -160,7 +175,7 @@ export function previewImage(
 	const image = images.find((i) => !i.href.endsWith('#light-mode-only'));
 	if (!image) return undefined;
 	const href = image.href.replace(THEME, '');
-	const { width, height } = measure(href);
+	const { width, height } = await measure(href);
 	const scale = Math.min(1, 1200 / width, 1200 / height);
 	return {
 		href,

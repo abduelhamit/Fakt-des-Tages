@@ -21,15 +21,15 @@ export const load: PageServerLoad<{
 	html: FactHtml;
 	description: string;
 	image?: PreviewImage;
-}> = ({ params, url }) => {
+}> = async ({ params, url }) => {
 	const fact = facts().get(params.date);
 	// Asked for by `pnpm dev`, and by the prerenderer when it follows a fact's link to another day,
 	// `[…](2026-08-24)`: this throw is what fails the build when that day has no fact.
 	if (fact === undefined) error(404);
-	const image = previewImage(fact);
+	const image = await previewImage(fact);
 	return {
 		date: params.date,
-		html: renderFact(fact),
+		html: await renderFact(fact),
 		description: excerpt(factText(fact), []),
 		// Absolute, as `og:image` must be: `url` carries the `paths.origin` from vite.config.ts.
 		image: image && {

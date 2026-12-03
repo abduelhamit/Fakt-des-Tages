@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { error } from '@sveltejs/kit';
 import sharp from 'sharp';
-import { facts, previewImage } from '#lib/server/facts.ts';
+import { facts, previewImage, readImage } from '#lib/server/facts.ts';
 import layout from '../../../layout.css?raw';
 import type { RequestHandler } from './$types';
 
@@ -22,13 +21,9 @@ if (!ground) throw new Error('layout.css names no dark `--bgColor-default`');
 
 export const GET: RequestHandler = async ({ params }) => {
 	const fact = facts().get(params.date);
-	const image = fact === undefined ? undefined : previewImage(fact);
+	const image = fact === undefined ? undefined : await previewImage(fact);
 	if (!image) error(404);
-	const file = readFileSync(`static/${image.href}`);
-	// libvips refuses the major brand `avis`, though avifenc stores an animation's first frame as
-	// a still item too and lists `avif` among the compatible brands. Read that way, it decodes.
-	if (file.toString('latin1', 8, 12) === 'avis') file.write('avif', 8, 'latin1');
-	const jpeg = await sharp(file)
+	const jpeg = await sharp(readImage(image.href))
 		.resize(image.width, image.height, { fit: 'fill' })
 		.flatten({ background: ground })
 		.jpeg({ quality: 75, mozjpeg: true })

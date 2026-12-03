@@ -58,26 +58,27 @@ describe('src/lib/facts.yaml', () => {
 	// The images are in Git LFS, and a checkout without it substitutes a ~130-byte pointer file for
 	// each one. `renderFact` measures every image and throws on a pointer or a mistyped path, naming
 	// it, so rendering every entry here is what makes the gate notice before the build does.
-	it('renders every entry, which measures every image', () => {
-		for (const [date, fact] of facts()) expect(() => renderFact(fact), date).not.toThrow();
+	it('renders every entry, which measures every image', async () => {
+		for (const [date, fact] of facts())
+			await expect(renderFact(fact), date).resolves.toBeTypeOf('string');
 	});
 });
 
 describe('renderFact', () => {
-	it('renders CommonMark to HTML synchronously', () => {
-		expect(renderFact('Ein **Fakt** mit [Link](https://example.com).')).toContain(
+	it('renders CommonMark to HTML', async () => {
+		expect(await renderFact('Ein **Fakt** mit [Link](https://example.com).')).toContain(
 			'<strong>Fakt</strong>'
 		);
 	});
 
-	it('links every image to its own file, which is how it opens at 100 %', () => {
-		expect(renderFact('![Ein Bild](fakten/2026-03-06-1.avif)')).toContain(
+	it('links every image to its own file, which is how it opens at 100 %', async () => {
+		expect(await renderFact('![Ein Bild](fakten/2026-03-06-1.avif)')).toContain(
 			'<a href="fakten/2026-03-06-1.avif"><img src="fakten/2026-03-06-1.avif" alt="Ein Bild" width="1280" height="596"></a>'
 		);
 	});
 
-	it('marks a light/dark pair for the stylesheet, lazy, and measures it without the fragment', () => {
-		const html = renderFact(
+	it('marks a light/dark pair for the stylesheet, lazy, and measures it without the fragment', async () => {
+		const html = await renderFact(
 			'![Hell](fakten/2026-03-06-1.avif#light-mode-only)\n' +
 				'![Dunkel](fakten/2026-03-06-1.avif#dark-mode-only)'
 		);
@@ -87,39 +88,39 @@ describe('renderFact', () => {
 		expect(html).toContain('<a href="fakten/2026-03-06-1.avif" data-theme-only="dark">');
 	});
 
-	it('fails on a theme image without its partner, even inside a link, naming the path', () => {
-		expect(() =>
+	it('fails on a theme image without its partner, even inside a link, naming the path', async () => {
+		await expect(
 			renderFact(
 				'![Hell](fakten/2026-03-06-1.avif#light-mode-only)\n' +
 					'[![Hell](fakten/2026-03-06-1.avif#light-mode-only)](https://example.com)\n' +
 					'![Dunkel](fakten/2026-03-06-1.avif#dark-mode-only)'
 			)
-		).toThrow(/paarweise.*fakten\/2026-03-06-1\.avif#light-mode-only/);
+		).rejects.toThrow(/paarweise.*fakten\/2026-03-06-1\.avif#light-mode-only/);
 	});
 
-	it('lets an image inside a link open that link, without a zoom link of its own', () => {
-		expect(renderFact('[![Vorschau](fakten/2026-03-06-1.avif)](https://example.com)')).toBe(
+	it('lets an image inside a link open that link, without a zoom link of its own', async () => {
+		expect(await renderFact('[![Vorschau](fakten/2026-03-06-1.avif)](https://example.com)')).toBe(
 			'<p><a href="https://example.com"><img src="fakten/2026-03-06-1.avif" alt="Vorschau" width="1280" height="596"></a></p>\n'
 		);
-		expect(() =>
+		await expect(
 			renderFact(
 				'[![Hell](fakten/2026-03-06-1.avif#light-mode-only)](https://example.com)\n' +
 					'![Dunkel](fakten/2026-03-06-1.avif#dark-mode-only)'
 			)
-		).toThrow(/nicht verlinken.*fakten\/2026-03-06-1\.avif/);
+		).rejects.toThrow(/nicht verlinken.*fakten\/2026-03-06-1\.avif/);
 	});
 
-	it('fails on an image it cannot measure, naming the path', () => {
-		expect(() => renderFact('![Fehlt](fakten/1999-01-01-1.jpg)')).toThrow(
+	it('fails on an image it cannot measure, naming the path', async () => {
+		await expect(renderFact('![Fehlt](fakten/1999-01-01-1.jpg)')).rejects.toThrow(
 			/fakten\/1999-01-01-1\.jpg/
 		);
 	});
 });
 
 describe('previewImage', () => {
-	it('takes the first image, fitted inside 1200 px square', () => {
+	it('takes the first image, fitted inside 1200 px square', async () => {
 		expect(
-			previewImage(
+			await previewImage(
 				'Ein Fakt.\n\n[![Erstes](fakten/2026-03-06-1.avif)](https://example.com) ![Zweites](fakten/2026-02-05-1.avif)'
 			)
 		).toEqual({
@@ -128,15 +129,15 @@ describe('previewImage', () => {
 			width: 1200,
 			height: 559
 		});
-		expect(previewImage('![Hoch](fakten/2026-02-05-1.avif)')).toMatchObject({
+		expect(await previewImage('![Hoch](fakten/2026-02-05-1.avif)')).toMatchObject({
 			width: 531,
 			height: 1200
 		});
 	});
 
-	it('takes the dark image of a pair, whichever comes first', () => {
+	it('takes the dark image of a pair, whichever comes first', async () => {
 		expect(
-			previewImage(
+			await previewImage(
 				'![Hell](fakten/2026-02-05-1.avif#light-mode-only)\n![Dunkel](fakten/2026-02-06-1.avif#dark-mode-only)'
 			)
 		).toEqual({
@@ -147,8 +148,8 @@ describe('previewImage', () => {
 		});
 	});
 
-	it('has none for a fact without an image', () => {
-		expect(previewImage('Nur Text, [mit Link](https://example.com).')).toBeUndefined();
+	it('has none for a fact without an image', async () => {
+		expect(await previewImage('Nur Text, [mit Link](https://example.com).')).toBeUndefined();
 	});
 });
 
