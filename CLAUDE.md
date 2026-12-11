@@ -243,7 +243,7 @@ Consequences worth knowing before changing any of this:
   bare `9.` reads as a sentence that has finished. Duden and DIN 5008 ask for this in dates
   explicitly.
 - **A number that ends a sentence is indistinguishable from an ordinal, and binding one is worse
-  than missing one.** `Heute ist Freitag, der 13.` before `Ich könnte …`, the score `2–1.` before
+  than missing one.** `Heute ist Freitag, der 13.` before `Ich könnte …`, the score `2:1.` before
   `Vor 200.000 Cariocas`, and `… aus dem Jahr 1995.` before `Heutzutage …` are the cases in the
   archive, and a no-break space in any of them welds two sentences together. No pattern over digits
   and capitals can separate the two cases, so classify on the following word — a month name,
@@ -270,7 +270,7 @@ Consequences worth knowing before changing any of this:
   `ca. drei Monate`. It is the title's failure again, a line ending in a bare `ca.`, and the
   normal width because `ca.` qualifies the number rather than labeling it the way `Nr.` does.
 - **An en dash between numerals is followed by U+2060, the word joiner:** `3–5 Metern`,
-  `1893–1896`, `1,1–1,3 Mrd.`, the score `2–1`. Unicode's line breaking allows a break after an
+  `1893–1896`, `1,1–1,3 Mrd.` Unicode's line breaking allows a break after an
   unspaced en dash, though never before one, so without it `3–` can end a line and leave `5 Metern`
   on the next. Measured in Chromium, Firefox and WebKit in October 2026 at 1 px wide: `xx 3–5 Metern`
   broke after the dash, the joined one did not, and the joiner added no width in Mona Sans — it is
